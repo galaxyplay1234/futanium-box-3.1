@@ -579,7 +579,7 @@ val tamanhoNormal = h.tvTime.tag as Float
 val placarTresDigitos =
     g.liveScore?.contains(Regex("""\d{3}""")) == true
 
-val tamanhoNba = if (isTv) 18f else 16f
+val tamanhoNba = if (isTv) 19f else 16f
 
 h.tvTime.textSize =
     if (isNba && placarTresDigitos) tamanhoNba else tamanhoNormal
