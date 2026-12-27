@@ -1015,184 +1015,191 @@ class WebViewActivity : AppCompatActivity() {
     // =====================================================
 
     private fun selectWebChannel(index: Int) {
-        if (index !in tvChannels.indices) return
+    if (index !in tvChannels.indices) return
 
-        cancelChannelAutoHide()
+    cancelChannelAutoHide()
 
-        selectedChannelIndex = index
+    selectedChannelIndex = index
 
-        val channel = tvChannels[index]
+    val channel = tvChannels[index]
 
-        if (isDirectNativeManifest(channel.url)) {
+    if (isDirectNativeManifest(channel.url)) {
 
-            val cookies = CookieManager.getInstance()
-                .getCookie(channel.url)
-                .orEmpty()
+        val cookies = CookieManager.getInstance()
+            .getCookie(channel.url)
+            .orEmpty()
 
-            val nativeIntent = Intent(
-                this,
-                PlayerActivity::class.java
-            ).apply {
+        val nativeIntent = Intent(
+            this,
+            PlayerActivity::class.java
+        ).apply {
+            addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
 
-                putExtra(PlayerActivity.EXTRA_URL, channel.url)
-                putExtra(PlayerActivity.EXTRA_TITLE, channel.name)
+            putExtra(PlayerActivity.EXTRA_URL, channel.url)
+            putExtra(PlayerActivity.EXTRA_TITLE, channel.name)
+            putExtra("captureM3u8", false)
 
-                putExtra(
-                    "game_title",
-                    intent.getStringExtra("game_title").orEmpty()
-                )
-
-                putExtra(
-                    PlayerActivity.EXTRA_REFERER,
-                    lastMainUrl.orEmpty()
-                )
-
-                putExtra(
-                    PlayerActivity.EXTRA_USER_AGENT,
-                    webUserAgent
-                )
-
-                putExtra(
-                    PlayerActivity.EXTRA_COOKIE,
-                    cookies
-                )
-
-                putExtra(
-                    PlayerActivity.EXTRA_ORIGIN,
-                    ""
-                )
-
-                putStringArrayListExtra(
-                    "tv_channel_names",
-                    ArrayList(tvChannels.map { it.name })
-                )
-
-                putStringArrayListExtra(
-                    "tv_channel_urls",
-                    ArrayList(tvChannels.map { it.url })
-                )
-
-                putExtra(
-                    "tv_channel_capture",
-                    BooleanArray(tvChannels.size) {
-                        tvChannels[it].captureM3u8
-                    }
-                )
-
-                intent.getIntArrayExtra("tv_channel_orders")?.let {
-                    putExtra("tv_channel_orders", it)
-                }
-
-                putExtra("selected_channel_index", index)
-            }
-
-            startActivity(nativeIntent)
-            finish()
-            return
-        }
-
-        // YOUTUBE: ABRIR NA WEBVIEW EXCLUSIVA
-
-        val isYoutube =
-            channel.url.contains("youtube.com", true) ||
-                channel.url.contains("youtu.be", true) ||
-                channel.url.contains("youtube-nocookie.com", true)
-
-        if (isYoutube) {
-
-            val youtubeIntent = Intent(
-                this,
-                YoutubeWebViewActivity::class.java
-            ).apply {
-
-                putExtra(
-                    YoutubeWebViewActivity.EXTRA_URL,
-                    channel.url
-                )
-
-                putExtra(
-                    "game_title",
-                    intent.getStringExtra("game_title").orEmpty()
-                )
-
-                putStringArrayListExtra(
-                    "tv_channel_names",
-                    ArrayList(tvChannels.map { it.name })
-                )
-
-                putStringArrayListExtra(
-                    "tv_channel_urls",
-                    ArrayList(tvChannels.map { it.url })
-                )
-
-                putExtra(
-                    "tv_channel_capture",
-                    BooleanArray(tvChannels.size) {
-                        tvChannels[it].captureM3u8
-                    }
-                )
-
-                intent.getIntArrayExtra("tv_channel_orders")?.let {
-                    putExtra("tv_channel_orders", it)
-                }
-
-                putExtra("selected_channel_index", index)
-            }
-
-            startActivity(youtubeIntent)
-            finish()
-            return
-        }
-
-        // CAPTURA M3U8 HABILITADA
-
-        if (channel.captureM3u8) {
-            openCapturePlayer(
-                url = channel.url,
-                title = channel.name,
-                referer = lastMainUrl ?: web.url
+            putExtra(
+                "game_title",
+                intent.getStringExtra("game_title").orEmpty()
             )
-            return
+
+            putExtra(
+                PlayerActivity.EXTRA_REFERER,
+                lastMainUrl.orEmpty()
+            )
+
+            putExtra(
+                PlayerActivity.EXTRA_USER_AGENT,
+                webUserAgent
+            )
+
+            putExtra(
+                PlayerActivity.EXTRA_COOKIE,
+                cookies
+            )
+
+            putExtra(
+                PlayerActivity.EXTRA_ORIGIN,
+                ""
+            )
+
+            putStringArrayListExtra(
+                "tv_channel_names",
+                ArrayList(tvChannels.map { it.name })
+            )
+
+            putStringArrayListExtra(
+                "tv_channel_urls",
+                ArrayList(tvChannels.map { it.url })
+            )
+
+            putExtra(
+                "tv_channel_capture",
+                BooleanArray(tvChannels.size) {
+                    tvChannels[it].captureM3u8
+                }
+            )
+
+            intent.getIntArrayExtra("tv_channel_orders")?.let {
+                putExtra("tv_channel_orders", it)
+            }
+
+            putExtra("selected_channel_index", index)
         }
 
-        // Página web: mantém o comportamento original.
-
-        intent.putExtra("selected_channel_index", index)
-
-        captureM3u8 = false
-        playerOpened = false
-
-        val host = runCatching {
-            Uri.parse(channel.url)
-                .host
-                ?.lowercase(Locale.ROOT)
-        }.getOrNull()
-
-        allowHost = host
-
-        shortenerActive = isShortener(
-            channel.url,
-            host
-        )
-
-        isYoutubeMode =
-            channel.url.contains("youtube.com/embed", true) ||
-                channel.url.contains("youtube-nocookie.com/embed", true)
-
-        channelNameText?.text =
-            "Canal ${selectedChannelIndex + 1}"
-
-        deactivateVirtualMouse()
-        hideChannelControls()
-
-        blackShield.visibility = View.GONE
-        webLoader.visibility = View.VISIBLE
-
-        lastMainUrl = channel.url
-
-        web.stopLoading()
-        web.loadUrl(channel.url)
+        // Mata o WEB antes de abrir o MPD / M3U8
+        // Senão fica carregando por cima
+        releaseWebView()
+        startActivity(nativeIntent)
+        finish()
+        return
     }
+
+    // YOUTUBE: ABRIR NA WEBVIEW EXCLUSIVA
+
+    val isYoutube =
+        channel.url.contains("youtube.com", true) ||
+            channel.url.contains("youtu.be", true) ||
+            channel.url.contains("youtube-nocookie.com", true)
+
+    if (isYoutube) {
+
+        val youtubeIntent = Intent(
+            this,
+            YoutubeWebViewActivity::class.java
+        ).apply {
+            addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+
+            putExtra(
+                YoutubeWebViewActivity.EXTRA_URL,
+                channel.url
+            )
+
+            putExtra(
+                "game_title",
+                intent.getStringExtra("game_title").orEmpty()
+            )
+
+            putStringArrayListExtra(
+                "tv_channel_names",
+                ArrayList(tvChannels.map { it.name })
+            )
+
+            putStringArrayListExtra(
+                "tv_channel_urls",
+                ArrayList(tvChannels.map { it.url })
+            )
+
+            putExtra(
+                "tv_channel_capture",
+                BooleanArray(tvChannels.size) {
+                    tvChannels[it].captureM3u8
+                }
+            )
+
+            intent.getIntArrayExtra("tv_channel_orders")?.let {
+                putExtra("tv_channel_orders", it)
+            }
+
+            putExtra("selected_channel_index", index)
+        }
+
+        releaseWebView()
+        startActivity(youtubeIntent)
+        finish()
+        return
+    }
+
+    // CAPTURA M3U8 HABILITADA
+
+    if (channel.captureM3u8) {
+        openCapturePlayer(
+            url = channel.url,
+            title = channel.name,
+            referer = lastMainUrl ?: web.url
+        )
+        return
+    }
+
+    // Página web: mantém o comportamento original.
+
+    intent.putExtra("selected_channel_index", index)
+
+    captureM3u8 = false
+    playerOpened = false
+
+    val host = runCatching {
+        Uri.parse(channel.url)
+            .host
+            ?.lowercase(Locale.ROOT)
+    }.getOrNull()
+
+    allowHost = host
+
+    shortenerActive = isShortener(
+        channel.url,
+        host
+    )
+
+    isYoutubeMode =
+        channel.url.contains("youtube.com/embed", true) ||
+            channel.url.contains("youtube-nocookie.com/embed", true)
+
+    channelNameText?.text =
+        "Canal ${selectedChannelIndex + 1}"
+
+    deactivateVirtualMouse()
+    hideChannelControls()
+
+    blackShield.visibility = View.GONE
+    webLoader.visibility = View.VISIBLE
+
+    lastMainUrl = channel.url
+
+    web.stopLoading()
+    web.loadUrl(channel.url)
+}
 
     // =====================================================
     // CONTROLE REMOTO
