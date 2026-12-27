@@ -576,7 +576,8 @@ if (h.tvTime.tag == null) {
 
 val tamanhoNormal = h.tvTime.tag as Float
 
-h.tvTime.textSize = if (isNba) 16f else tamanhoNormal
+h.tvTime.textSize =
+    if (isNba && !g.liveScore.isNullOrEmpty()) 16f else tamanhoNormal
 h.tvTime.isSingleLine = true
 h.tvTime.maxLines = 1
 
