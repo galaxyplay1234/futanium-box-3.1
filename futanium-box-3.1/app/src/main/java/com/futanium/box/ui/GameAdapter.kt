@@ -567,6 +567,21 @@ class GameAdapter(
                 g.time.orEmpty()
             }
 
+val isNba = champName.contains("NBA", ignoreCase = true)
+
+if (h.tvTime.tag == null) {
+    h.tvTime.tag = h.tvTime.textSize /
+        h.itemView.resources.displayMetrics.scaledDensity
+}
+
+val tamanhoNormal = h.tvTime.tag as Float
+
+h.tvTime.textSize = if (isNba) 14f else tamanhoNormal
+h.tvTime.isSingleLine = true
+h.tvTime.maxLines = 1
+
+
+
         h.ivHome.load(g.homeLogo) {
             crossfade(true)
             placeholder(android.R.drawable.stat_sys_download)
