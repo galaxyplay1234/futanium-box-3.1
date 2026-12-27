@@ -2476,15 +2476,26 @@ override fun onBackPressed() {
     // IDENTIFICAÇÃO DE MANIFESTOS
     // =====================================================
 
-    private fun isDirectNativeManifest(url: String): Boolean {
-        val path = Uri.parse(url)
-            .path
-            ?.lowercase(Locale.ROOT)
-            .orEmpty()
+    private fun isDirectNativeManifest(rawUrl: String): Boolean {
+    if (rawUrl.isBlank()) return false
 
-        return path.endsWith(".m3u8") ||
-            path.endsWith(".mpd")
-    }
+    // 1. Tira o link de dentro do JSON
+    val innerUrl = runCatching {
+        val json = org.json.JSONObject(rawUrl.trim())
+        json.optString("url").ifBlank { rawUrl }
+    }.getOrNull() ?: rawUrl
+
+    // 2. Tira o link de dentro do shaka.html?get=... se tiver
+    val unwrapped = runCatching {
+        Uri.parse(innerUrl).getQueryParameter("get") ?: innerUrl
+    }.getOrNull() ?: innerUrl
+
+    val lower = Uri.decode(unwrapped).lowercase(Locale.ROOT)
+
+    return lower.contains(".mpd") ||
+        lower.contains(".m3u8") ||
+        lower.contains(".txt")
+}
 
     private fun isStreamManifestUrl(url: String): Boolean {
 
