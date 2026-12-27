@@ -219,10 +219,6 @@ class GameAdapter(
         val tvAway: TextView = v.findViewById(R.id.tvAwayName)
         val gameStatus: TextView = v.findViewById(R.id.gameStatus)
         val btnContainer: ViewGroup = v.findViewById(R.id.btnContainer)
-val imgBanner: ImageView = v.findViewById(R.id.imgBanner)
-val tvBannerStatus: TextView = v.findViewById(R.id.tvBannerStatus)
-val tvBannerTitle: TextView = v.findViewById(R.id.tvBannerTitle)
-val tvBannerInfo: TextView = v.findViewById(R.id.tvBannerInfo)
     }
 
     override fun onCreateViewHolder(
@@ -701,54 +697,6 @@ h.tvTime.maxLines = 1
                 h.gameStatus.alpha = 1f
             }
         }
-
-
-val bannerUrl = if (g.awayName?.contains("Arsenal", true) == true) {
-    "https://picsum.photos/1280/720"
-} else {
-    ""
-}
-val temBanner = bannerUrl.startsWith("http")
-
-h.imgBanner.visibility = if (temBanner) View.VISIBLE else View.GONE
-h.tvBannerStatus.visibility = if (temBanner) View.VISIBLE else View.GONE
-h.tvBannerTitle.visibility = if (temBanner) View.VISIBLE else View.GONE
-h.tvBannerInfo.visibility = if (temBanner) View.VISIBLE else View.GONE
-
-if (temBanner) {
-    h.imgChamp.visibility = View.GONE
-    h.tvChamp.visibility = View.GONE
-    h.tvHome.visibility = View.GONE
-    h.ivHome.visibility = View.GONE
-    h.tvTime.visibility = View.GONE
-    h.ivAway.visibility = View.GONE
-    h.tvAway.visibility = View.GONE
-    h.gameStatus.visibility = View.GONE
-
-    h.imgBanner.load(bannerUrl) { crossfade(true) }
-
-    h.tvBannerTitle.text = if (!g.liveScore.isNullOrEmpty()) {
-        "${g.homeName}  ${g.liveScore}  ${g.awayName}"
-    } else {
-        "${g.homeName} x ${g.awayName}"
-    }
-
-    h.tvBannerInfo.text = "${g.championship} · ${g.time}"
-
-    h.tvBannerStatus.text = when {
-        !g.liveMinute.isNullOrEmpty() &&
-            !g.liveMinute.equals("encerrado", true) -> "• AO VIVO  ${g.liveMinute}"
-        g.isLive == true -> "• AO VIVO"
-        g.isFinished == true ||
-            g.liveMinute.equals("encerrado", true) -> "ENCERRADO"
-        else -> g.time.orEmpty()
-    }
-}
-
-(h.btnContainer.layoutParams as? androidx.constraintlayout.widget.ConstraintLayout.LayoutParams)?.let { lp ->
-    lp.topToBottom = if (temBanner) R.id.imgBanner else R.id.gameStatus
-    h.btnContainer.layoutParams = lp
-}
 
         val btns: List<Any> =
             (g.buttons as? List<*>)?.filterNotNull()
