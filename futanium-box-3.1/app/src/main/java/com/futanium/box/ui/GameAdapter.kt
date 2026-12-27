@@ -551,13 +551,13 @@ class GameAdapter(
 
         if (isTv) {
 
-            h.tvHome.maxLines = 1
-            h.tvHome.isSingleLine = true
-            h.tvHome.ellipsize = TextUtils.TruncateAt.END
+            h.tvHome.maxLines = 2
+h.tvHome.isSingleLine = false
+h.tvHome.ellipsize = TextUtils.TruncateAt.END
 
-            h.tvAway.maxLines = 1
-            h.tvAway.isSingleLine = true
-            h.tvAway.ellipsize = TextUtils.TruncateAt.END
+h.tvAway.maxLines = 2
+h.tvAway.isSingleLine = false
+h.tvAway.ellipsize = TextUtils.TruncateAt.END
         }
 
         h.tvTime.text =
@@ -579,8 +579,10 @@ val tamanhoNormal = h.tvTime.tag as Float
 val placarTresDigitos =
     g.liveScore?.contains(Regex("""\d{3}""")) == true
 
+val tamanhoNba = if (isTv) 20f else 16f
+
 h.tvTime.textSize =
-    if (isNba && placarTresDigitos) 16f else tamanhoNormal
+    if (isNba && placarTresDigitos) tamanhoNba else tamanhoNormal
 h.tvTime.isSingleLine = true
 h.tvTime.maxLines = 1
 
