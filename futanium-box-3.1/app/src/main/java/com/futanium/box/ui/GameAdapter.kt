@@ -576,8 +576,11 @@ if (h.tvTime.tag == null) {
 
 val tamanhoNormal = h.tvTime.tag as Float
 
+val placarTresDigitos =
+    g.liveScore?.contains(Regex("""\d{3}""")) == true
+
 h.tvTime.textSize =
-    if (isNba && !g.liveScore.isNullOrEmpty()) 16f else tamanhoNormal
+    if (isNba && placarTresDigitos) 16f else tamanhoNormal
 h.tvTime.isSingleLine = true
 h.tvTime.maxLines = 1
 
