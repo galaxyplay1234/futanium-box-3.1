@@ -47,6 +47,7 @@ import com.google.firebase.database.FirebaseDatabase
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Job
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.xmlpull.v1.XmlPullParser
@@ -117,6 +118,12 @@ private var isHlsStream = false
 private var reconnectAttempts = 0
 private var reconnectText: TextView? = null
 private var reconnectRunnable: Runnable? = null
+
+
+
+// NOVO - trava pra não deixar o launch do MPD velho sobrescrever o M3U8 novo
+private var initJob: Job? = null
+private var initToken = 0
 
     private val bufferingWatchdog = object : Runnable {
     override fun run() {
@@ -976,71 +983,80 @@ private fun buildClearKeyResponse(clearKey: String): ByteArray? {
     // =========================================================
 
     private fun selectChannel(index: Int) {
-        if (index !in tvChannels.indices) return
+    if (index !in tvChannels.indices) return
 
-        cancelChannelAutoHide()
+    cancelChannelAutoHide()
 
-        selectedChannelIndex = index
+    // Mata tudo do canal anterior ANTES de abrir o próximo
+    // Senão o MPD velho fica carregando / reconectando por cima
+    initToken++
+    initJob?.cancel()
+    main.removeCallbacks(bufferingWatchdog)
+    reconnectRunnable?.let { main.removeCallbacks(it) }
+    reconnectRunnable = null
+    try {
+        player?.stop()
+        player?.release()
+    } catch (e: Exception) {}
+    player = null
+    currentMediaItem = null
+    manifestReceived = false
+    captureStarted = false
+    if (::playerView.isInitialized) playerView.player = null
+    if (::captureWebView.isInitialized) captureWebView.stopLoading()
 
-        val channel = tvChannels[index]
+    selectedChannelIndex = index
 
-        // Link direto ou captura habilitada: abre o PlayerActivity.
-        // Captura desabilitada: mantém o WebView normal.
-        val directNative = isSupported(channel.url)
-        val useCapture = channel.captureM3u8 && !directNative
+    val channel = tvChannels[index]
 
-        val destination = if (directNative || useCapture) {
-            PlayerActivity::class.java
-        } else {
-            WebViewActivity::class.java
-        }
+    val directNative = isSupported(channel.url)
+    val useCapture = channel.captureM3u8 && !directNative
 
-        val nextIntent = Intent(this, destination).apply {
-
-            putExtra(EXTRA_URL, channel.url)
-            putExtra(EXTRA_TITLE, channel.name)
-            putExtra("captureM3u8", channel.captureM3u8)
-
-            putExtra(
-                "game_title",
-                intent.getStringExtra("game_title").orEmpty()
-            )
-
-            putStringArrayListExtra(
-                EXTRA_TV_CHANNEL_NAMES,
-                ArrayList(tvChannels.map { it.name })
-            )
-
-            putStringArrayListExtra(
-                EXTRA_TV_CHANNEL_URLS,
-                ArrayList(tvChannels.map { it.url })
-            )
-
-            putExtra(
-                EXTRA_TV_CHANNEL_CAPTURE,
-                BooleanArray(tvChannels.size) {
-                    tvChannels[it].captureM3u8
-                }
-            )
-
-            intent.getIntArrayExtra(EXTRA_TV_CHANNEL_ORDERS)?.let {
-                putExtra(EXTRA_TV_CHANNEL_ORDERS, it)
-            }
-
-            putExtra(EXTRA_SELECTED_CHANNEL, index)
-
-            if (directNative) {
-                putExtra(EXTRA_REFERER, currentReferer)
-                putExtra(EXTRA_USER_AGENT, currentUserAgent)
-                putExtra(EXTRA_COOKIE, currentCookie)
-                putExtra(EXTRA_ORIGIN, currentOrigin)
-                putExtra(EXTRA_SUBTITLE, currentSubtitle)
-            }
-        }
-
-        startActivity(nextIntent)
-        finish()
+    val destination = if (directNative || useCapture) {
+        PlayerActivity::class.java
+    } else {
+        WebViewActivity::class.java
     }
+
+    val nextIntent = Intent(this, destination).apply {
+        addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+
+        putExtra(EXTRA_URL, channel.url)
+        putExtra(EXTRA_TITLE, channel.name)
+        putExtra("captureM3u8", channel.captureM3u8)
+        putExtra("game_title", intent.getStringExtra("game_title").orEmpty())
+
+        putStringArrayListExtra(
+            EXTRA_TV_CHANNEL_NAMES,
+            ArrayList(tvChannels.map { it.name })
+        )
+        putStringArrayListExtra(
+            EXTRA_TV_CHANNEL_URLS,
+            ArrayList(tvChannels.map { it.url })
+        )
+        putExtra(
+            EXTRA_TV_CHANNEL_CAPTURE,
+            BooleanArray(tvChannels.size) { tvChannels[it].captureM3u8 }
+        )
+
+        intent.getIntArrayExtra(EXTRA_TV_CHANNEL_ORDERS)?.let {
+            putExtra(EXTRA_TV_CHANNEL_ORDERS, it)
+        }
+
+        putExtra(EXTRA_SELECTED_CHANNEL, index)
+
+        if (directNative) {
+            putExtra(EXTRA_REFERER, currentReferer)
+            putExtra(EXTRA_USER_AGENT, currentUserAgent)
+            putExtra(EXTRA_COOKIE, currentCookie)
+            putExtra(EXTRA_ORIGIN, currentOrigin)
+            putExtra(EXTRA_SUBTITLE, currentSubtitle)
+        }
+    }
+
+    startActivity(nextIntent)
+    finish()
+}
 
     // =========================================================
     // CONTROLE REMOTO
@@ -1845,6 +1861,10 @@ private fun scheduleReconnect() {
     clearKey: String = ""
 ) {
 
+// NOVO - cada init novo invalida o anterior
+    initToken++
+    val myToken = initToken
+    initJob?.cancel()
 
 
 val normalizedStreamUrl = url.lowercase(Locale.ROOT)
@@ -2056,7 +2076,7 @@ if (isHlsStream) {
         // IDENTIFICAÇÃO AUTOMÁTICA + MPD
         // =====================================================
 
-        lifecycleScope.launch {
+        initJob = lifecycleScope.launch {
 
             val normalizedUrl = url.lowercase(Locale.ROOT)
 
@@ -2181,12 +2201,15 @@ if (clearKeyResponse != null) {
 
             if (isFinishing || isDestroyed) return@launch
 
-            currentMediaItem = itemBuilder.build()
+            // TRAVA: se já trocou de canal, não aplica o item do canal velho
+        if (myToken != initToken) return@launch
+        if (isFinishing || isDestroyed) return@launch
 
-p.setMediaItem(currentMediaItem!!)
-p.prepare()
-p.playWhenReady = true
-        }
+        currentMediaItem = itemBuilder.build()
+        p.setMediaItem(currentMediaItem!!)
+        p.prepare()
+        p.playWhenReady = true
+    }
     }
 
     
@@ -2294,10 +2317,95 @@ private fun closePlayerCompletely() {
     super.onDestroy()
 }
 
+
+override fun onNewIntent(intent: Intent) {
+    super.onNewIntent(intent)
+    setIntent(intent)
+
+    // Mata tudo do canal anterior
+    initToken++
+    initJob?.cancel()
+    main.removeCallbacks(bufferingWatchdog)
+    reconnectRunnable?.let { main.removeCallbacks(it) }
+    reconnectRunnable = null
+    try {
+        player?.stop()
+        player?.release()
+    } catch (e: Exception) {}
+    player = null
+    currentMediaItem = null
+    manifestReceived = false
+    captureStarted = false
+    if (::playerView.isInitialized) playerView.player = null
+    if (::captureWebView.isInitialized) captureWebView.stopLoading()
+
+    readTvChannels()
+    updateChannelList()
+
+    val originalUrl = intent.getStringExtra(EXTRA_URL).orEmpty()
+    val streamConfig = parseStreamConfig(originalUrl)
+    val url = streamConfig?.url ?: originalUrl
+    val clearKey = streamConfig?.clearKey.orEmpty()
+    val title = intent.getStringExtra(EXTRA_TITLE).orEmpty()
+    val referer = intent.getStringExtra(EXTRA_REFERER)
+    val ua = intent.getStringExtra(EXTRA_USER_AGENT)
+    val subtitleUrl = intent.getStringExtra(EXTRA_SUBTITLE)
+    val cookie = intent.getStringExtra(EXTRA_COOKIE)
+    val origin = intent.getStringExtra(EXTRA_ORIGIN)
+    val captureEnabled = intent.getBooleanExtra("captureM3u8", false)
+
+    currentReferer = referer
+    currentUserAgent = ua
+    currentCookie = cookie
+    currentOrigin = origin
+    currentSubtitle = subtitleUrl
+
+    if (!isSupported(url) && captureEnabled) {
+        playerView.player = null
+        playerView.post { bufferingIndicator?.visibility = View.VISIBLE }
+        startBackgroundCapture(url)
+        return
+    }
+
+    if (!isSupported(url)) {
+        startActivity(
+            Intent(this, WebViewActivity::class.java).apply {
+                putExtra(WebViewActivity.EXTRA_URL, url)
+                putExtra("game_title", intent.getStringExtra("game_title").orEmpty())
+                putExtra("captureM3u8", false)
+                putStringArrayListExtra(
+                    EXTRA_TV_CHANNEL_NAMES,
+                    intent.getStringArrayListExtra(EXTRA_TV_CHANNEL_NAMES)
+                )
+                putStringArrayListExtra(
+                    EXTRA_TV_CHANNEL_URLS,
+                    intent.getStringArrayListExtra(EXTRA_TV_CHANNEL_URLS)
+                )
+                intent.getBooleanArrayExtra(EXTRA_TV_CHANNEL_CAPTURE)?.let {
+                    putExtra(EXTRA_TV_CHANNEL_CAPTURE, it)
+                }
+                intent.getIntArrayExtra(EXTRA_TV_CHANNEL_ORDERS)?.let {
+                    putExtra(EXTRA_TV_CHANNEL_ORDERS, it)
+                }
+                putExtra(EXTRA_SELECTED_CHANNEL, selectedChannelIndex)
+            }
+        )
+        finish()
+        return
+    }
+
+    initPlayer(url, title, referer, ua, cookie, subtitleUrl, origin, clearKey)
+}
+
+
+
 override fun onPause() {
     super.onPause()
     setM3u8Status(false)
 }
+
+
+
 
 override fun onResume() {
     super.onResume()
