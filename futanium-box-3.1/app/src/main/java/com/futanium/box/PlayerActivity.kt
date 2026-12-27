@@ -2283,6 +2283,10 @@ private fun closePlayerCompletely() {
 
     override fun onDestroy() {
 
+initToken++
+    initJob?.cancel()
+    initJob = null
+
     reconnectRunnable?.let {
         main.removeCallbacks(it)
     }
